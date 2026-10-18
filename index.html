@@ -143,6 +143,7 @@
         </div>
     </div>
 
+    <script src="logic.js"></script>
     <script src="script.js"></script>
     <script>
         switchTab('bull');
@@ -152,7 +153,16 @@
             const ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
             const grid = document.getElementById('card-grid');
             const selectedDisplay = document.getElementById('selected-cards');
+            const cardsInput = document.getElementById('cards');
             let selected = []; // array of card strings like "A♠"
+
+            // 手动输入时清除点选状态，避免两者不一致
+            cardsInput.addEventListener('input', function() {
+                if (!selected.length) return;
+                selected = [];
+                grid.querySelectorAll('.card-btn').forEach(b => b.classList.remove('selected'));
+                updateDisplay();
+            });
 
             // Build 4x13 grid
             for (const suit of suits) {
@@ -176,10 +186,10 @@
                             }
                         }
                         updateDisplay();
+                        // 同步到文本框，calculate 统一从文本框读取
+                        cardsInput.value = selected.join(',');
                         // Auto-calculate when full
                         if (selected.length === 5) {
-                            // Use selected array as input
-                            window.selectedCards = selected;
                             calculate();
                         }
                     };
@@ -209,9 +219,6 @@
                 }).join(', ');
                 selectedDisplay.innerHTML = '已选：' + html;
             }
-
-            // Expose selected for calculate
-            window.getGridSelection = function() { return selected; };
         })();
 
         // Camera logic
@@ -262,6 +269,16 @@
             const ctx = canvas.getContext('2d');
             const img = document.getElementById('captured-img');
             const output = document.getElementById('capture-output');
+            const captureBtn = document.getElementById('capture-btn');
+            // 已冻结时再次点击：恢复实时预览
+            if (img.style.display === 'block' && video.style.display === 'none' && cameraStream) {
+                img.style.display = 'none';
+                video.style.display = 'block';
+                video.play();
+                captureBtn.textContent = '拍照识别';
+                output.textContent = '摄像头已开启（实时预览中）';
+                return;
+            }
             if (!video || video.readyState < 2) {
                 output.textContent = '视频流尚未就绪，请稍候再试';
                 return;
@@ -272,9 +289,10 @@
             const dataURL = canvas.toDataURL('image/png');
             img.src = dataURL;
             img.style.display = 'block';
-            video.style.display = 'none'; // 暂停实时流以减少卡顿
-            captureBtn.textContent = '已捕获（点击重新开启）';
-            output.innerHTML = '<strong>拍照成功（已冻结）</strong> — 当前模块无自动识别引擎，需手动输入手牌。可点击“开启摄像头”重新预览。';
+            video.pause(); // 暂停实时流以减少卡顿
+            video.style.display = 'none';
+            captureBtn.textContent = '已捕获（点击重新预览）';
+            output.innerHTML = '<strong>拍照成功（已冻结）</strong> — 当前模块无自动识别引擎，需手动输入手牌。再次点击按钮可重新预览。';
         };
     </script>
 
@@ -283,10 +301,20 @@
   var ranks = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
   var grid = document.getElementById('bj-card-grid');
   if (!grid) return;
-  window.bjSelected = []; var selected = window.bjSelected;
-  function update() {
+  var selected = [];
+  var buttons = {};
+  function countOf(r) { return selected.filter(function(x){ return x === r; }).length; }
+  function render() {
     document.getElementById('bj-cards').value = selected.join(',');
     document.getElementById('bj-selected').textContent = selected.length ? '已选：' + selected.join(',') : '已选：无';
+    ranks.forEach(function(r){
+      var btn = buttons[r];
+      var cnt = countOf(r);
+      btn.textContent = r + (cnt > 0 ? ' ×' + cnt : '');
+      btn.style.background = cnt > 0 ? 'var(--primary)' : '#fff';
+      btn.style.color = cnt > 0 ? '#fff' : '#111827';
+      btn.style.fontWeight = cnt > 0 ? '700' : '400';
+    });
   }
   ranks.forEach(function(r){
     var btn = document.createElement('button');
@@ -295,21 +323,24 @@
     btn.style.cssText = 'padding:0.35rem 0.1rem;font-size:0.85rem;min-height:2rem;border-radius:0.3rem;border:1px solid var(--border);cursor:pointer;background:#fff;';
     btn.onclick = function(e){
       e.preventDefault();
-      var count = selected.filter(function(x){ return x === r; }).length;
-      if (selected.length >= 5 && selected.filter(function(x){return x===r;}).length === 0) { return; }
-      if (count < 4) {
-        selected.push(r);
-      } else {
-        selected = selected.filter(function(x){ return x !== r; });
-      }
-      btn.style.background = selected.indexOf(r) > -1 ? 'var(--primary)' : '#fff';
-      btn.style.color = selected.indexOf(r) > -1 ? '#fff' : '#111827';
-      btn.style.fontWeight = selected.indexOf(r) > -1 ? '700' : '400';
-      update();
-      btn.textContent = r + (selected.filter(function(x){return x===r;}).length > 0 ? ' ×' + selected.filter(function(x){return x===r;}).length : '');
+      // 最多5张，每个点数最多4张（移除请用"撤销上一步"）
+      if (selected.length >= 5 || countOf(r) >= 4) return;
+      selected.push(r);
+      render();
     };
+    buttons[r] = btn;
     grid.appendChild(btn);
   });
+  window.clear21 = function() {
+    selected.length = 0;
+    render();
+    document.getElementById('bj-result').innerHTML = '';
+  };
+  window.undo21 = function() {
+    if (selected.length === 0) return;
+    selected.pop();
+    render();
+  };
 })();
 </script>
 
