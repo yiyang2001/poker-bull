@@ -175,3 +175,22 @@ test('21点：下一张爆牌概率', () => {
   assert.ok(Math.abs(bustProb - 46 / 50) < 1e-9);
   assert.equal(outcomes.find(o => o.label === 'A').finalSum, 21);
 });
+
+/* ---------- 语言无关的 key（界面翻译用） ---------- */
+
+test('结果带有语言无关的 key 和错误码', () => {
+  const key = input => evaluateBullHand(parseBullInput(input).cards)[0].key;
+  assert.equal(key('K♠,10♥,Q♣,A♠,J♥'), 'niuDongGu');
+  assert.equal(key('J♥,Q♦,K♣,J♠,K♥'), 'wuZhiGong');
+  assert.equal(key('K♠,10♥,Q♣,A♦,A♥'), 'pairAces');
+  assert.equal(key('K♠,10♥,Q♣,3♦,3♥'), 'pair');
+  assert.equal(key('K♠,10♥,Q♣,2♦,8♥'), 'ten');
+  assert.equal(key('K♠,10♥,Q♣,2♦,9♥'), 'niu');
+  assert.deepEqual(parseBullInput('A♠,A♠,3,4,5').params, {card: 'A♠'});
+  assert.equal(parseBullInput('A♠,A♠,3,4,5').code, 'duplicate');
+  assert.equal(parseBlackjackInput('').code, 'empty');
+  const cards = parseBlackjackInput('A,A,9').cards;
+  assert.equal(blackjackBestScore(cards).ruleKey, 'aceMixed');
+  assert.equal(blackjackBestScore(cards).high, 1);
+  assert.equal(blackjackHandType(cards, 21).key, 'regular');
+});

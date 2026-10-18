@@ -41,26 +41,26 @@ function parseCard(str) {
 
 // 解析并校验5张牌的输入，返回 {cards} 或 {error}
 function parseBullInput(input) {
-  if (!input.trim()) return {error: '请输入5张牌！'};
+  if (!input.trim()) return {error: '请输入5张牌！', code: 'empty'};
   const parts = input.split(',').map(s => s.trim());
-  if (parts.length !== 5) return {error: '请输入恰好5张牌，用逗号分隔！'};
+  if (parts.length !== 5) return {error: '请输入恰好5张牌，用逗号分隔！', code: 'count'};
   const cards = [];
   const seenCards = new Set();
   const rankCounts = {};
   for (const p of parts) {
     const card = parseCard(p);
     if (!card || card.value === 0) {
-      return {error: `无法识别牌面："${p}"。请使用如 A♠, 2♥, 10♦, J♣, Q♥ 等格式。`};
+      return {error: `无法识别牌面："${p}"。请使用如 A♠, 2♥, 10♦, J♣, Q♥ 等格式。`, code: 'unknown', params: {card: p}};
     }
     // 同一张牌（同点数同花色）不能出现两次
     if (card.suit) {
       const key = card.rank + card.suit;
-      if (seenCards.has(key)) return {error: `牌 "${key}" 重复了，一副牌只有一张。`};
+      if (seenCards.has(key)) return {error: `牌 "${key}" 重复了，一副牌只有一张。`, code: 'duplicate', params: {card: key}};
       seenCards.add(key);
     }
     // 同一点数最多4张
     rankCounts[card.rank] = (rankCounts[card.rank] || 0) + 1;
-    if (rankCounts[card.rank] > 4) return {error: `"${card.rank}" 超过4张，一副牌只有4张。`};
+    if (rankCounts[card.rank] > 4) return {error: `"${card.rank}" 超过4张，一副牌只有4张。`, code: 'tooManyRank', params: {rank: card.rank}};
     cards.push(card);
   }
   return {cards};
@@ -141,13 +141,13 @@ function evaluateHandType(cards, threeIdx, twoIdx) {
   const base = {twoValues, niuValue};
 
   // 按优先级返回牌型
-  if (isNiuDongGu) return {...base, type: '牛冬菇', multiplier: 5, desc: '牛冬菇 (5倍)'};
-  if (isWuZhiGong) return {...base, type: '五只公', multiplier: 5, desc: '五只公 (5倍)'};
-  if (isShuangAZiBao) return {...base, type: '孖宝（双A）', multiplier: 4, desc: '孖宝（双A） (4倍)'};
-  if (isZiBao) return {...base, type: '孖宝', multiplier: 3, desc: '孖宝 (3倍)'};
-  if (isShiDian) return {...base, type: '十点／牛十', multiplier: 2, desc: '十点／牛十 (2倍)'};
+  if (isNiuDongGu) return {...base, key: 'niuDongGu', type: '牛冬菇', multiplier: 5, desc: '牛冬菇 (5倍)'};
+  if (isWuZhiGong) return {...base, key: 'wuZhiGong', type: '五只公', multiplier: 5, desc: '五只公 (5倍)'};
+  if (isShuangAZiBao) return {...base, key: 'pairAces', type: '孖宝（双A）', multiplier: 4, desc: '孖宝（双A） (4倍)'};
+  if (isZiBao) return {...base, key: 'pair', type: '孖宝', multiplier: 3, desc: '孖宝 (3倍)'};
+  if (isShiDian) return {...base, key: 'ten', type: '十点／牛十', multiplier: 2, desc: '十点／牛十 (2倍)'};
   // 否则为普通牛：牛值为剩余两张牌点数和取个位
-  return {...base, type: '普通牛', multiplier: 1, desc: `牛${niuValue} (1倍)`};
+  return {...base, key: 'niu', type: '普通牛', multiplier: 1, desc: `牛${niuValue} (1倍)`};
 }
 
 // 计算一手5张牌的所有可能牌型（去重，最优在前）；空数组表示无牛
@@ -174,7 +174,7 @@ const BJ_RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 // 解析21点手牌输入（逗号分隔，忽略花色），返回 {cards} 或 {error}
 // 每张牌: {rank, val, original}
 function parseBlackjackInput(input) {
-  if (!input.trim()) return {error: '请输入手牌'};
+  if (!input.trim()) return {error: '请输入手牌', code: 'empty'};
   const cards = [];
   for (const raw of input.split(',').map(s => s.trim()).filter(Boolean)) {
     const rank = raw.toUpperCase().replace(/SPADE|HEART|DIAMOND|CLUB/g, '').replace(/[^A-Z0-9]/g, '');
@@ -182,8 +182,8 @@ function parseBlackjackInput(input) {
     const val = rank === 'A' ? 11 : (['J','Q','K'].includes(rank) ? 10 : parseInt(rank, 10));
     cards.push({rank, val, original: raw});
   }
-  if (cards.length > 5) return {error: '手牌不能超过5张（最多五龙规则）'};
-  if (cards.length === 0) return {error: '无法识别牌值'};
+  if (cards.length > 5) return {error: '手牌不能超过5张（最多五龙规则）', code: 'tooManyCards'};
+  if (cards.length === 0) return {error: '无法识别牌值', code: 'unknown'};
   return {cards};
 }
 
@@ -193,40 +193,41 @@ function blackjackBestScore(cards) {
   const aceCount = cards.filter(c => c.rank === 'A').length;
   const total = cards.reduce((a, c) => a + (c.rank === 'A' ? 11 : c.val), 0);
   if (cards.length >= 4) {
-    return {sum: total - aceCount*10, rule: 'A固定为1'};
+    return {sum: total - aceCount*10, rule: 'A固定为1', ruleKey: 'aceFixed1'};
   }
   if (cards.length === 3) {
     // 先全部当1，再逐张升为11，取不爆点的最大值
     const s1 = total - aceCount*10;
-    if (aceCount === 0) return {sum: s1, rule: '无A'};
+    if (aceCount === 0) return {sum: s1, rule: '无A', ruleKey: 'noAce'};
     for (let high = aceCount; high >= 0; high--) {
       const s = s1 + high*10;
       if (s <= 21) {
         const rule = high === aceCount ? 'A=11' : (high === 0 ? 'A=1' : high + '张A=11，其余A=1');
-        return {sum: s, rule};
+        const ruleKey = high === aceCount ? 'ace11' : (high === 0 ? 'ace1' : 'aceMixed');
+        return {sum: s, rule, ruleKey, high};
       }
     }
-    return {sum: s1, rule: 'A可变为11或1（均爆点）'};
+    return {sum: s1, rule: 'A可变为11或1（均爆点）', ruleKey: 'ace11or1Bust'};
   }
   if (cards.length === 2) {
-    if (aceCount === 0) return {sum: total, rule: '无A'};
+    if (aceCount === 0) return {sum: total, rule: '无A', ruleKey: 'noAce'};
     const s10 = total - 1;
-    if (total <= 21) return {sum: total, rule: 'A可变为11或10'};
-    if (s10 <= 21) return {sum: s10, rule: 'A=10'};
-    return {sum: s10, rule: 'A可变为11或10（均爆点）'};
+    if (total <= 21) return {sum: total, rule: 'A可变为11或10', ruleKey: 'ace11or10'};
+    if (s10 <= 21) return {sum: s10, rule: 'A=10', ruleKey: 'ace10'};
+    return {sum: s10, rule: 'A可变为11或10（均爆点）', ruleKey: 'ace11or10Bust'};
   }
-  return {sum: 0, rule: '无'};
+  return {sum: 0, rule: '无', ruleKey: 'none'};
 }
 
 // 特殊牌型与倍数，返回 {mult, label, twoAces}
 function blackjackHandType(cards, sum) {
   const n = cards.length;
   const twoAces = n === 2 && cards.every(c => c.rank === 'A');
-  if (twoAces) return {mult: 3, label: '双A特殊 · 3倍', twoAces};
-  if (n === 5 && sum === 21) return {mult: 5, label: '五龙21点 · 顶级5倍', twoAces};
-  if (n === 5 && sum <= 21) return {mult: 3, label: '五龙 · 3倍', twoAces};
-  if (n === 5) return {mult: 3, label: '五张爆点 · 惩罚3倍', twoAces};
-  return {mult: 1, label: '常规', twoAces};
+  if (twoAces) return {key: 'twoAces', mult: 3, label: '双A特殊 · 3倍', twoAces};
+  if (n === 5 && sum === 21) return {key: 'fiveDragon21', mult: 5, label: '五龙21点 · 顶级5倍', twoAces};
+  if (n === 5 && sum <= 21) return {key: 'fiveDragon', mult: 3, label: '五龙 · 3倍', twoAces};
+  if (n === 5) return {key: 'fiveBust', mult: 3, label: '五张爆点 · 惩罚3倍', twoAces};
+  return {key: 'regular', mult: 1, label: '常规', twoAces};
 }
 
 // 下一张牌的各种可能（单副52张，扣除已出的牌）
