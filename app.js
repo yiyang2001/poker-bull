@@ -1,7 +1,7 @@
 // 页面交互。牌型规则在 logic.js，文字在 i18n.js，识牌在 ocr.js
 
 const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const SUIT_LIST = ['♠','♥','♦','♣'];
+const SUIT_LIST = ['♠','♥','♣','♦']; // 黑桃、红桃、梅花、方块
 const HAND_SIZE = 5;
 const isRed = suit => suit === '♥' || suit === '♦';
 

@@ -4,7 +4,7 @@
 
 /* ========== 牛牛 ========== */
 
-const SUITS = ['♠', '♥', '♦', '♣'];
+const SUITS = ['♠', '♥', '♣', '♦']; // 黑桃、红桃、梅花、方块
 
 // 解析单张牌字符串，返回 {rank, suit, value, original}
 // 例如: "A♠" -> {rank:"A", suit:"♠", value:1, original:"A♠"}
