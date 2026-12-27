@@ -130,7 +130,8 @@ function evaluateHandType(cards, threeIdx, twoIdx) {
   const isZiBao = isSameRank && !isShuangAZiBao;
 
   // 剩余两张牌也可以3↔6转换：优先凑成10/20（十点），否则取个位最大的组合
-  const twoCombos = getValueCombos(twoCards);
+  // 孖宝按牌面算，不需要转换，用原点数（getValueCombos 第一项）
+  const twoCombos = isSameRank ? getValueCombos(twoCards).slice(0, 1) : getValueCombos(twoCards);
   const twoSumOf = vals => vals[0] + vals[1];
   const tenCombo = twoCombos.find(vals => twoSumOf(vals) % 10 === 0);
   const twoValues = tenCombo || twoCombos.reduce((best, vals) =>

@@ -31,10 +31,18 @@ function conflictOf(cards, card, ignore) {
   return '';
 }
 
+// 要放进手牌的牌。21点不看花色：选中的花色用过了，就自动换一张没用过的
+function cardFor(cards, rank, ignore) {
+  if (state.mode !== 'bj') return {rank, suit: state.suit};
+  const others = cards.filter((_, i) => i !== ignore);
+  const free = [state.suit, ...SUIT_LIST].find(s => !others.some(c => c.rank === rank && c.suit === s));
+  return {rank, suit: free || state.suit};
+}
+
 function placeCard(rank) {
   const cards = hand();
   const sel = state.selected[state.mode];
-  const card = {rank, suit: state.suit};
+  const card = cardFor(cards, rank, sel);
   if (sel === null && cards.length >= HAND_SIZE) {
     state.message = t('err_handFull');
     return render();
@@ -125,7 +133,7 @@ function renderHand() {
       slots.push(`<button type="button" class="${classes.join(' ')}" data-slot="${i}" style="--i:${i}"
           aria-pressed="${i === sel}" aria-label="${t('slotLabel', {n})}: ${card.rank}${card.suit}">${cardFace(card)}</button>`);
     } else {
-      slots.push(`<button type="button" class="slot empty" data-slot="${i}" style="--i:${i}"
+      slots.push(`<button type="button" class="slot empty" data-slot="${i}" style="--i:${i}" tabindex="-1"
           aria-label="${t('slotEmptyLabel', {n})}"><span class="slot-plus" aria-hidden="true">+</span></button>`);
     }
   }
@@ -144,11 +152,11 @@ function renderPicker() {
   const sel = state.selected[state.mode];
   $('suits').innerHTML = SUIT_LIST.map(s => `
     <button type="button" role="radio" class="suit-btn ${isRed(s) ? 'red' : 'black'}" data-suit="${s}"
-      aria-checked="${s === state.suit}">${s}</button>`).join('');
+      aria-checked="${s === state.suit}" tabindex="${s === state.suit ? 0 : -1}">${s}</button>`).join('');
 
   const full = sel === null && cards.length >= HAND_SIZE;
   const rankButtons = RANKS.map(r => {
-    const taken = conflictOf(cards, {rank: r, suit: state.suit}, sel) !== '';
+    const taken = conflictOf(cards, cardFor(cards, r, sel), sel) !== '';
     return `<button type="button" class="rank-btn ${isRed(state.suit) ? 'red' : 'black'}" data-rank="${r}"
       ${taken || full ? 'disabled' : ''} aria-label="${r}${state.suit}">${r}</button>`;
   });
@@ -247,7 +255,8 @@ function renderBjResult() {
   if (type.key === 'twoAces') advice = t('adviceTwoAces', {m: type.mult});
   else if (type.key === 'fiveDragon21') advice = t('adviceFiveDragon21', {m: type.mult});
   else if (type.key === 'fiveDragon') advice = t('adviceFiveDragon', {m: type.mult});
-  else if (busted) advice = t('adviceBust', {m: type.mult});
+  else if (type.key === 'fiveBust') advice = t('adviceFiveBust', {m: type.mult});
+  else if (busted) advice = t('adviceBust');
   else if (score.sum === 15) advice = t('advice15', {p: pct});
   else if (score.sum === 16) advice = t('advice16', {p: pct});
 
@@ -276,13 +285,34 @@ function renderBjResult() {
       </details>` : ''}`;
 }
 
+// 重画会换掉按钮，之后把焦点放回原来那个（键盘和读屏用户需要）
+function keepFocus(update) {
+  const el = document.activeElement;
+  const attr = el && ['data-slot', 'data-suit', 'data-rank', 'data-remove'].find(a => el.hasAttribute(a));
+  const selector = attr && `[${attr}="${el.getAttribute(attr)}"]`;
+  update();
+  if (!selector || el.isConnected) return;
+  let next = document.querySelector(selector);
+  // 原来的按钮变成不可用时，移到同一排下一个可用的
+  if (next && next.disabled) {
+    const buttons = [...next.parentElement.children];
+    const i = buttons.indexOf(next);
+    next = [...buttons.slice(i + 1), ...buttons.slice(0, i)].find(b => !b.disabled);
+  }
+  if (next) next.focus();
+}
+
 function render() {
   document.querySelectorAll('.tab').forEach(tab => {
-    tab.setAttribute('aria-selected', String(tab.dataset.mode === state.mode));
+    const active = tab.dataset.mode === state.mode;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    if (active) $('game').setAttribute('aria-labelledby', tab.id);
   });
-  document.body.dataset.mode = state.mode;
-  renderHand();
-  renderPicker();
+  keepFocus(() => {
+    renderHand();
+    renderPicker();
+  });
   // 只在手牌或语言变化时重画结果，避免收起已展开的"其他摆法"
   const resultKey = [state.mode, getLang(), hand().map(c => c.rank + c.suit).join(',')].join('|');
   if (resultKey !== render.lastResultKey) {
@@ -293,7 +323,8 @@ function render() {
 
 /* ---------- 拍照识牌 ---------- */
 
-const scan = {stream: null, cards: [], busy: false};
+// session：每次开相机、拍照、选图、关闭都加一。异步结果回来时号码对不上就丢掉
+const scan = {stream: null, cards: [], session: 0, queue: Promise.resolve()};
 
 function setScanView(view) {
   // view: 'camera' | 'still' | 'review'
@@ -305,13 +336,17 @@ function setScanView(view) {
   $('scan-found').hidden = view !== 'review' || scan.cards.length === 0;
 }
 
+const stopStream = stream => stream.getTracks().forEach(track => track.stop());
+
 function stopCamera() {
-  if (scan.stream) scan.stream.getTracks().forEach(track => track.stop());
+  if (scan.stream) stopStream(scan.stream);
   scan.stream = null;
   $('scan-video').srcObject = null;
 }
 
 async function startCamera() {
+  const id = ++scan.session;
+  stopCamera();
   scan.cards = [];
   setScanView('camera');
   const status = $('scan-status');
@@ -322,12 +357,15 @@ async function startCamera() {
   }
   status.textContent = t('cameraStarting');
   try {
-    scan.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}}})
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}}})
       .catch(() => navigator.mediaDevices.getUserMedia({video: true}));
-    if (!$('scan-dialog').open) return stopCamera();
-    $('scan-video').srcObject = scan.stream;
-    status.textContent = t('scanIntro');
+    // 等权限的时候用户可能已经关掉弹窗或改从相册选图，这时要马上关掉相机
+    if (id !== scan.session) return stopStream(stream);
+    scan.stream = stream;
+    $('scan-video').srcObject = stream;
+    status.textContent = '';
   } catch (err) {
+    if (id !== scan.session) return;
     status.textContent = t('cameraUnavailable', {msg: err.message || err.name});
     $('shutter-btn').hidden = true;
   }
@@ -335,44 +373,57 @@ async function startCamera() {
 
 function openScan() {
   $('scan-dialog').showModal();
+  getWorker().catch(() => {}); // 先下载识别引擎；失败的话识别时会再试一次并提示
   startCamera();
 }
 
+function closeScan() {
+  scan.session++;
+  stopCamera();
+}
+
+// 把照片画到预览画布；手机大图先缩小，超过浏览器画布上限会变成空白
 function showStill(source) {
   const still = $('scan-still');
   const w = source.videoWidth || source.naturalWidth;
   const h = source.videoHeight || source.naturalHeight;
-  still.width = w;
-  still.height = h;
-  still.getContext('2d').drawImage(source, 0, 0, w, h);
+  const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(w, h));
+  still.width = Math.round(w * scale);
+  still.height = Math.round(h * scale);
+  still.getContext('2d').drawImage(source, 0, 0, still.width, still.height);
   setScanView('still');
   return still;
 }
 
-async function runOcr(source) {
-  if (scan.busy) return;
-  scan.busy = true;
+function runOcr(source) {
+  const id = ++scan.session;
+  const stale = () => id !== scan.session;
   const status = $('scan-status');
+  scan.cards = [];
   status.textContent = typeof Tesseract === 'undefined' ? t('ocrLoading') : t('ocrWorking', {p: 0});
-  try {
-    const detected = await recognizeCards(source, p => {
-      status.textContent = t('ocrWorking', {p: Math.round(p * 100)});
-    });
-    scan.cards = assignSuits(detected, HAND_SIZE);
-    if (scan.cards.length === 0) {
-      status.textContent = t('ocrNone');
-    } else {
-      status.textContent = t('ocrFound', {n: scan.cards.length}) +
-        (detected.length > HAND_SIZE ? ' ' + t('ocrMore', {n: HAND_SIZE}) : '');
-      $('scan-cards').innerHTML = scan.cards.map(c => cardFace(c, 'mini')).join('');
+  // 识别引擎一次只能处理一张图，所以排队；轮到时已经过时的直接跳过
+  scan.queue = scan.queue.then(async () => {
+    if (stale()) return;
+    try {
+      const detected = await recognizeCards(source, p => {
+        if (!stale()) status.textContent = t('ocrWorking', {p: Math.round(p * 100)});
+      });
+      if (stale()) return;
+      scan.cards = assignSuits(detected, HAND_SIZE);
+      if (scan.cards.length === 0) {
+        status.textContent = t('ocrNone');
+      } else {
+        status.textContent = t('ocrFound', {n: scan.cards.length}) +
+          (detected.length > HAND_SIZE ? ' ' + t('ocrMore', {n: HAND_SIZE}) : '');
+        $('scan-cards').innerHTML = scan.cards.map(c => cardFace(c, 'mini')).join('');
+      }
+    } catch (err) {
+      if (stale()) return;
+      status.textContent = t('ocrFailed', {msg: err.message || String(err)});
     }
-  } catch (err) {
-    scan.cards = [];
-    status.textContent = t('ocrFailed', {msg: err.message || String(err)});
-  } finally {
-    scan.busy = false;
     setScanView('review');
-  }
+  });
+  return scan.queue;
 }
 
 function takePhoto() {
@@ -385,12 +436,20 @@ function takePhoto() {
 
 function choosePhoto(file) {
   if (!file) return;
+  const id = ++scan.session;
   stopCamera();
   const img = new Image();
   const url = URL.createObjectURL(file);
   img.onload = () => {
     URL.revokeObjectURL(url);
-    runOcr(showStill(img));
+    if (id === scan.session) runOcr(showStill(img));
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    if (id !== scan.session) return;
+    scan.cards = [];
+    setScanView('review');
+    $('scan-status').textContent = t('photoUnreadable');
   };
   img.src = url;
 }
@@ -405,18 +464,38 @@ function useScannedCards() {
 
 /* ---------- 事件 ---------- */
 
+// 单选组和标签页：方向键在选项间移动并选中
+function arrowNav(container, selector, activate) {
+  container.addEventListener('keydown', e => {
+    const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
+    if (!step) return;
+    const items = [...container.querySelectorAll(selector)];
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next = items[(i + step + items.length) % items.length];
+    next.focus();
+    activate(next);
+  });
+}
+
+function chooseMode(mode) {
+  state.mode = mode;
+  state.message = '';
+  render();
+}
+
 function bindEvents() {
   $('lang-btn').addEventListener('click', () => {
     setLang(getLang() === 'zh' ? 'en' : 'zh');
+    state.message = ''; // 提示文字是旧语言的
     render();
   });
   document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      state.mode = tab.dataset.mode;
-      state.message = '';
-      render();
-    });
+    tab.addEventListener('click', () => chooseMode(tab.dataset.mode));
   });
+  arrowNav(document.querySelector('.tabs'), '.tab', tab => chooseMode(tab.dataset.mode));
+  arrowNav($('suits'), '[data-suit]', btn => chooseSuit(btn.dataset.suit));
   $('hand').addEventListener('click', e => {
     const slot = e.target.closest('[data-slot]');
     if (slot) toggleSlot(Number(slot.dataset.slot));
@@ -434,7 +513,7 @@ function bindEvents() {
   $('clear-btn').addEventListener('click', clearHand);
   $('scan-btn').addEventListener('click', openScan);
   $('scan-close').addEventListener('click', () => $('scan-dialog').close());
-  $('scan-dialog').addEventListener('close', stopCamera);
+  $('scan-dialog').addEventListener('close', closeScan);
   $('shutter-btn').addEventListener('click', takePhoto);
   $('retake-btn').addEventListener('click', startCamera);
   $('use-btn').addEventListener('click', useScannedCards);

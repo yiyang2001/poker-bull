@@ -11,12 +11,10 @@ const STRINGS = {
     suit: '花色',
     picker: '选牌',
     pickerHint: '先选花色，再点点数。点手牌里的某张可替换。',
-    remove: '删除',
     removeSelected: '删除选中的牌',
     removeLast: '删除最后一张',
     clear: '清空',
     scan: '拍照识牌',
-    emptySlot: '空位',
     slotLabel: '第{n}张',
     slotEmptyLabel: '第{n}张：空',
     selectedSlot: '正在替换第{n}张，点一个点数换牌',
@@ -53,7 +51,6 @@ const STRINGS = {
     total: '总分',
     bust: '爆了',
     bustChance: '下一张爆牌的机会',
-    cardsCount: '{n} 张',
     oddsTable: '每种补牌的结果',
     afterDraw: '补到后 {n}',
     safe: '安全',
@@ -75,7 +72,8 @@ const STRINGS = {
     bjType_regular: '普通',
     advice15: '15 分可以撤退保底。补牌爆牌机会约 {p}%。',
     advice16: '16 分已到起步线。爆牌机会约 {p}%，稳一点就停牌。',
-    adviceBust: '超过 21 分了。如果是 5 张牌，按爆点罚 {m} 倍。',
+    adviceBust: '超过 21 分了。',
+    adviceFiveBust: '五张爆牌，罚 {m} 倍。',
     adviceFiveDragon21: '五张刚好 21 分，最高 {m} 倍！',
     adviceFiveDragon: '五张没爆，五龙 {m} 倍。',
     adviceTwoAces: '两张都是 A，{m} 倍。',
@@ -98,6 +96,7 @@ const STRINGS = {
     ocrFailed: '识别失败：{msg}',
     ocrMore: '认出的牌超过 {n} 张，只用前 {n} 张。',
     ocrPreview: '识别结果',
+    photoUnreadable: '这张图片打不开，换一张 JPG 或 PNG 试试。',
 
     err_duplicate: '{card} 已经在手牌里了',
     err_tooManyRank: '{rank} 最多只有 4 张',
@@ -113,12 +112,10 @@ const STRINGS = {
     suit: 'Suit',
     picker: 'Card picker',
     pickerHint: 'Pick a suit, then tap a rank. Tap a card in your hand to replace it.',
-    remove: 'Remove',
     removeSelected: 'Remove selected card',
     removeLast: 'Remove last card',
     clear: 'Clear',
     scan: 'Scan cards',
-    emptySlot: 'Empty',
     slotLabel: 'Card {n}',
     slotEmptyLabel: 'Card {n}: empty',
     selectedSlot: 'Replacing card {n}. Tap a rank to swap it.',
@@ -153,7 +150,6 @@ const STRINGS = {
     total: 'Total',
     bust: 'Bust',
     bustChance: 'Bust chance on the next card',
-    cardsCount: '{n} cards',
     oddsTable: 'What each next card does',
     afterDraw: 'Goes to {n}',
     safe: 'Safe',
@@ -175,7 +171,8 @@ const STRINGS = {
     bjType_regular: 'Regular',
     advice15: 'At 15 you can retreat safely. Drawing busts about {p}% of the time.',
     advice16: 'At 16 you meet the minimum. Bust chance is about {p}%; stand to play it safe.',
-    adviceBust: 'Over 21. With five cards, the bust penalty is ×{m}.',
+    adviceBust: 'Over 21.',
+    adviceFiveBust: 'Five cards and over 21: the penalty is ×{m}.',
     adviceFiveDragon21: 'Five cards totalling exactly 21: the top payout, ×{m}.',
     adviceFiveDragon: 'Five cards without busting: Five Dragon, ×{m}.',
     adviceTwoAces: 'Two aces: ×{m}.',
@@ -197,6 +194,7 @@ const STRINGS = {
     ocrFailed: 'Reading failed: {msg}',
     ocrMore: 'Found more than {n} cards; using the first {n}.',
     ocrPreview: 'What was read',
+    photoUnreadable: 'Can’t open that image. Try a JPG or PNG.',
 
     err_duplicate: '{card} is already in your hand',
     err_tooManyRank: 'There are only four {rank}s',
@@ -234,4 +232,8 @@ function setLang(lang) {
 
 function getLang() {
   return currentLang;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {STRINGS};
 }

@@ -98,6 +98,14 @@ test('3↔6：剩余两张取最大牛值', () => {
   assert.equal(best('K♠,10♥,Q♣,3♦,5♥'), '牛8 (1倍)');
 });
 
+test('3↔6：孖宝按原点数显示，不做转换', () => {
+  for (const [input, values] of [['K♠,10♥,Q♣,3♦,3♥', [3, 3]], ['K♠,10♥,Q♣,6♦,6♥', [6, 6]]]) {
+    const [r] = evaluateBullHand(parseBullInput(input).cards);
+    assert.equal(r.key, 'pair');
+    assert.deepEqual(r.twoValues, values);
+  }
+});
+
 /* ---------- 牛牛：排序与去重 ---------- */
 
 test('结果按倍数、牛值降序且不重复', () => {

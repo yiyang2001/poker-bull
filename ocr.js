@@ -2,6 +2,9 @@
 // 识别引擎在第一次使用时才从 CDN 加载
 
 const TESSERACT_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+// CDN 上的文件被改动时浏览器会拒绝执行；升级版本时要一起更新
+const TESSERACT_HASH = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+const MAX_IMAGE_SIDE = 1800; // 识别用图片的最长边
 const RANK_PATTERN = /10|[A2-9JQK]/g;
 const MIN_CONFIDENCE = 30;
 
@@ -14,8 +17,11 @@ function loadTesseract() {
     tesseractLoading = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = TESSERACT_SRC;
+      script.integrity = TESSERACT_HASH;
+      script.crossOrigin = 'anonymous';
       script.onload = resolve;
       script.onerror = () => {
+        script.remove();
         tesseractLoading = null;
         reject(new Error('could not load tesseract.js'));
       };
@@ -26,13 +32,11 @@ function loadTesseract() {
 }
 
 // 只创建一次 worker，之后重复使用
-function getWorker(onProgress) {
+function getWorker() {
   if (!workerPromise) {
     workerPromise = (async () => {
       await loadTesseract();
-      const worker = await Tesseract.createWorker('eng', 1, {
-        logger: m => { if (m.status === 'recognizing text' && getWorker.onProgress) getWorker.onProgress(m.progress); },
-      });
+      const worker = await Tesseract.createWorker('eng', 1);
       await worker.setParameters({
         tessedit_char_whitelist: 'A23456789JQK10',
         tessedit_pageseg_mode: '11', // 稀疏文字：牌角的点数分散在图里
@@ -43,12 +47,11 @@ function getWorker(onProgress) {
       throw err;
     });
   }
-  getWorker.onProgress = onProgress;
   return workerPromise;
 }
 
 // 把图片画到画布上，最长边缩放到 maxSide（小图会放大，利于识别）
-function imageToCanvas(source, maxSide = 1800) {
+function imageToCanvas(source, maxSide = MAX_IMAGE_SIDE) {
   const w = source.videoWidth || source.naturalWidth || source.width;
   const h = source.videoHeight || source.naturalHeight || source.height;
   const scale = maxSide / Math.max(w, h);
@@ -290,7 +293,7 @@ const REGION_PASSES = [
 ];
 const REGION_CARD_HEIGHT = 600; // 缩放到单张牌约这么高时 Tesseract 读得最好
 
-async function readRegion(worker, colorCanvas, box) {
+async function readRegion(worker, colorCanvas, box, onStep) {
   const pad = 24;
   const scale = REGION_CARD_HEIGHT / (box.h * 0.85);
   const hits = [];
@@ -311,6 +314,7 @@ async function readRegion(worker, colorCanvas, box) {
         color: sampleInkColor(crop, b),
       });
     }
+    if (onStep) onStep();
   }
   return mergeHits(hits);
 }
@@ -331,24 +335,26 @@ function mergeHits(hits) {
 // 3. 都没找到就把整张图当一块来读
 async function recognizeCards(source, onProgress) {
   const colorCanvas = imageToCanvas(source);
-  const worker = await getWorker(null);
+  const worker = await getWorker();
   const boxes = findCardBoxes(colorCanvas);
+  const isPortrait = box => box.w / box.h < 0.95; // 单张竖放的牌约 0.71
+  // 进度按识别次数算：单张读一次，叠牌区域每种裁法读一次
+  const total = boxes.reduce((n, box) => n + (isPortrait(box) ? 1 : REGION_PASSES.length), 0) || REGION_PASSES.length;
+  let done = 0;
+  const step = () => { if (onProgress) onProgress(Math.min(1, ++done / total)); };
   const found = [];
-  for (let i = 0; i < boxes.length; i++) {
-    const box = boxes[i];
-    const portrait = box.w / box.h < 0.95; // 单张竖放的牌约 0.71
-    if (portrait) {
+  for (const box of boxes) {
+    if (isPortrait(box)) {
       const card = await readCorner(worker, colorCanvas, box);
       if (card) found.push(card);
+      step();
     } else {
-      found.push(...await readRegion(worker, colorCanvas, box));
+      found.push(...await readRegion(worker, colorCanvas, box, step));
     }
-    if (onProgress) onProgress((i + 1) / boxes.length);
   }
   if (found.length === 0) {
     const whole = {x: 0, y: 0, w: colorCanvas.width, h: colorCanvas.height};
-    found.push(...await readRegion(worker, colorCanvas, whole));
-    if (onProgress) onProgress(1);
+    found.push(...await readRegion(worker, colorCanvas, whole, step));
   }
   return found;
 }

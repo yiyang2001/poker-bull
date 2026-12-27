@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#1C2541">
+  <meta name="theme-color" content="#E4E7EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121829" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="牛牛和 21点牌型计算器，支持拍照识牌">
   <title>牛牛 & 21点</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <noscript>请开启 JavaScript 才能使用。 / Please enable JavaScript.</noscript>
   <div class="app">
     <header class="topbar">
       <h1 class="title" data-i18n="appTitle">牛牛 & 21点</h1>
@@ -19,7 +23,7 @@
       <button type="button" role="tab" class="tab" id="tab-bj" data-mode="bj" aria-controls="game" aria-selected="false" data-i18n="tabBj">21点</button>
     </div>
 
-    <main id="game" class="game" role="tabpanel">
+    <main id="game" class="game" role="tabpanel" aria-labelledby="tab-bull">
       <section class="table" aria-labelledby="hand-title">
         <h2 id="hand-title" class="visually-hidden" data-i18n="yourHand">你的手牌</h2>
         <div id="hand" class="hand"></div>
@@ -62,7 +66,7 @@
       <button type="button" id="shutter-btn" class="btn btn-primary" data-i18n="takePhoto">拍照</button>
       <label class="btn btn-quiet file-btn">
         <span data-i18n="choosePhoto">从相册选</span>
-        <input type="file" id="file-input" accept="image/*" capture="environment">
+        <input type="file" id="file-input" accept="image/*">
       </label>
       <button type="button" id="use-btn" class="btn btn-primary" data-i18n="useCards" hidden>用这些牌</button>
       <button type="button" id="retake-btn" class="btn btn-quiet" data-i18n="retake" hidden>重拍</button>

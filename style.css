@@ -57,7 +57,7 @@ body {
   line-height: 1.5;
 }
 
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
 
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -519,7 +519,6 @@ button { font: inherit; color: inherit; }
 }
 
 @media (prefers-color-scheme: dark) {
-  .suit-btn.black { color: var(--ink); }
   .suit-btn[aria-checked="true"] { border-color: var(--brass); }
   .suit-btn[aria-checked="true"].black { color: var(--suit-black); }
 }
@@ -540,7 +539,6 @@ button { font: inherit; color: inherit; }
   font-size: 1.3rem;
   font-weight: 700;
   cursor: pointer;
-  touch-action: manipulation;
 }
 
 .rank-btn.red { color: var(--suit-red); }
